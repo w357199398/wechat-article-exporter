@@ -99,6 +99,88 @@ def _publish_time(soup: BeautifulSoup, html: str) -> str:
     return ""
 
 
+def _js_unescape(raw: str) -> str:
+    """还原 JS 字符串里的 \\x0a / \\x26lt; 等转义。"""
+    out = raw.replace("\\x0a", "\n").replace("\\x0A", "\n")
+    for code, ch in (
+        ("\\x26lt;", "<"), ("\\x26gt;", ">"), ("\\x26quot;", '"'),
+        ("\\x26amp;", "&"), ("\\x26", "&"), ("\\'", "'"), ('\\"', '"'),
+    ):
+        out = out.replace(code, ch)
+    return out
+
+
+def _extract_picture_message(soup: BeautifulSoup, html: str, url: str) -> dict | None:
+    """解析微信「图片消息」(appmsg_type=9)：无 #js_content，正文在 cgiDataNew。
+
+    图片列表位于 cgiDataNew.picture_page_info_list[].cdn_url（其后紧跟 width）；
+    正文文字位于 cgiDataNew.desc；标题位于 cgiDataNew.title。
+    """
+    # 只在这类页面尝试：存在图片列表数据
+    if "picture_page_info_list" not in html:
+        return None
+
+    # 正文图片：cdn_url 紧跟 width 的才是正文图，水印图的 cdn_url 后面是 is_uploader
+    pairs = re.findall(
+        r"cdn_url:\s*['\"](https?://mmbiz\.qpic\.cn/[^'\"]+)['\"]\s*,\s*width:\s*'(\d+)'",
+        html,
+    )
+    images: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for u, w in pairs:
+        clean = _js_unescape(u).replace("&amp;", "&")
+        if clean not in seen:
+            seen.add(clean)
+            images.append((clean, int(w or 0)))
+    if not images:
+        return None
+
+    # 正文文字：cgiDataNew.desc（取最长的 desc，排除 "action isn't supported" 等噪音）
+    desc = ""
+    for cand in re.findall(r"desc:\s*'((?:[^'\\]|\\.)*)'", html):
+        real = _js_unescape(cand).strip()
+        if len(real) > len(desc):
+            desc = real
+    # 标题：cgiDataNew.title，其次 og:title
+    title = ""
+    m = re.search(r"^\s*title:\s*'((?:[^'\\]|\\.)*)'", html, re.M)
+    if m:
+        title = _js_unescape(m.group(1)).strip()
+    if not title:
+        og = soup.find("meta", attrs={"property": "og:title"})
+        if og and og.get("content"):
+            title = og["content"].strip()
+
+    blocks: list[dict] = []
+    for line in desc.split("\n"):
+        text = line.strip()
+        if text:
+            blocks.append({
+                "type": "para",
+                "runs": [{"text": text, "bold": False, "italic": False,
+                          "underline": False, "color": None, "size": None, "link": None}],
+                "align": None,
+                "heading": 0,
+            })
+    blocks.append({"type": "hr"})
+    for u, w in images:
+        blocks.append({
+            "type": "image", "url": u, "align": "center",
+            "width": 6.0 if w >= 1000 else None,
+        })
+
+    return {
+        "title": title or "未命名图片消息",
+        "author": "",
+        "publish_time": "",
+        "url": url,
+        "blocks": blocks,
+        "image_count": len(images),
+        "char_count": len(desc.replace("\n", "")),
+        "is_picture_message": True,
+    }
+
+
 def _parse_color(value: str):
     m = re.match(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", value, re.I)
     if m:
@@ -354,6 +436,10 @@ def fetch_article(url: str, title_hint: str = "") -> dict:
 
     content = soup.select_one("#js_content")
     if not content:
+        # 微信「图片消息」(appmsg_type=9) 没有 #js_content，正文在 cgiDataNew 里
+        pic_msg = _extract_picture_message(soup, html, url)
+        if pic_msg:
+            return pic_msg
         raise ExportError(
             "没有找到正文，可能是文章需要登录/验证、已被删除，或不是公众号图文页。"
         )

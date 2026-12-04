@@ -5,6 +5,7 @@
 ## 功能特点
 
 - **图文完整导出**：自动识别正文、标题、作者、发布时间，图片直接嵌入 Word，不再出现"复制文字图片丢失"的问题。
+- **支持图片消息**：除普通图文外，也支持微信公众号的「图片消息」(`appmsg_type=9`，即以一组图片为主、文字为说明的推文)，正文与全部图片都能导出。
 - **两种格式**：Word（含图片）、TXT（纯文字，保留图片地址）。
 - **按标题命名**：文件名取自文章标题，重复导出自动追加时间后缀，不覆盖旧文件。
 - **保存位置可配置**：默认直接放桌面，可在 `config.json` 中改成任意目录。
@@ -125,6 +126,7 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 - 超链接通过 OOXML relationship 写入 Word；图片按 `data-w` 限制最大显示宽度。
 - 浏览器插件在后台直接抓取图片并在本地构造 docx 的 ZIP/OOXML 结构；MV3 服务进程没有 `URL.createObjectURL`，因此通过 `offscreen` 隐藏页创建 blob URL 完成下载。
 - TXT 中图片以 `[图片] 原图地址` 形式保留，表格用 ` | ` 分隔。
+- 图片消息（`appmsg_type=9`）没有 `#js_content`，正文文字在 `cgiDataNew.desc`，图片在 `cgiDataNew.picture_page_info_list[].cdn_url`；两种导出方式都会检测这种结构并自动切换解析分支（浏览器端直接读全局变量，Python 端从页面 JS 数据提取）。
 
 ## 常见问题
 

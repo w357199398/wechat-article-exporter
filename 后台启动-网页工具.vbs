@@ -1,20 +1,30 @@
 ' 后台启动网页导出工具：无 cmd 窗口，托盘运行
 Option Explicit
-Dim shell, fso, here, pyw, script, exec, firstLine
+Dim shell, fso, here, script, pyw, exec, line, candidate, chk
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 here = fso.GetParentFolderName(WScript.ScriptFullName)
 script = here & "\wechat2word\app.py"
 
-' 动态查找 pythonw.exe（隐藏窗口执行 where），取第一个匹配
+' 逐个候选 pythonw 检测依赖（隐藏窗口），选第一个能 import docx,bs4 的，
+' 避免选到没装依赖的 Python 导致导出失败。
 pyw = ""
 On Error Resume Next
 Set exec = shell.Exec("cmd /c where pythonw")
 Do While Not exec.StdOut.AtEndOfStream
-    firstLine = Trim(exec.StdOut.ReadLine())
-    If firstLine <> "" And LCase(Right(firstLine, 11)) = "pythonw.exe" Then
-        pyw = firstLine
-        Exit Do
+    line = Trim(exec.StdOut.ReadLine())
+    If line <> "" And LCase(Right(line, 11)) = "pythonw.exe" Then
+        candidate = line
+        Set chk = shell.Exec("""" & candidate & """ -c ""import docx,bs4""")
+        chk.StdOut.ReadAll
+        chk.StdErr.ReadAll
+        Do While chk.Status = 0
+            WScript.Sleep 50
+        Loop
+        If chk.ExitCode = 0 Then
+            pyw = candidate
+            Exit Do
+        End If
     End If
 Loop
 On Error GoTo 0

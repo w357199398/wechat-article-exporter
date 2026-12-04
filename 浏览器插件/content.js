@@ -101,7 +101,51 @@
     return (document.title || '').trim() || '未命名文章';
   }
 
+  // 微信「图片消息」(appmsg_type=9)：正文在 cgiDataNew，图片在 picture_page_info_list，
+  // 不在 #js_content 里。这类页面优先走此分支，保证 12 张图全部导出。
+  function extractPictureMessage() {
+    if (typeof cgiDataNew === 'undefined' || !cgiDataNew) return null;
+    var list = cgiDataNew.picture_page_info_list;
+    if (!list || !list.length) return null;
+    var images = [];
+    list.forEach(function (item) {
+      if (item && item.cdn_url && images.indexOf(item.cdn_url) < 0) images.push(item.cdn_url);
+    });
+    if (!images.length) return null;
+
+    var desc = cgiDataNew.desc || '';
+    var blocks = [];
+    desc.split('\n').forEach(function (line) {
+      var text = line.replace(/\s+$/, '');
+      if (text) blocks.push({
+        type: 'para',
+        runs: [{
+          text: text, bold: false, italic: false, underline: false,
+          color: null, size: null, link: null
+        }],
+        align: null, heading: 0
+      });
+    });
+    blocks.push({ type: 'hr' });
+    images.forEach(function (url) {
+      blocks.push({ type: 'image', url: url, align: 'center', width: null, height: null });
+    });
+    return {
+      title: cgiDataNew.title || (metaTitle() || '未命名图片消息'),
+      author: cgiDataNew.nick_name || '',
+      publishTime: '',
+      url: location.href,
+      blocks: blocks,
+      imageCount: images.length,
+      charCount: desc.replace(/\n/g, '').length
+    };
+  }
+
   function extract() {
+    // 图片消息优先（有 picture_page_info_list 就是这类）
+    var pic = extractPictureMessage();
+    if (pic) return pic;
+
     var root = document.querySelector('#js_content');
     if (!root) return null;
 
