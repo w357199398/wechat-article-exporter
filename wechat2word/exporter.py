@@ -164,9 +164,12 @@ def _extract_picture_message(soup: BeautifulSoup, html: str, url: str) -> dict |
             })
     blocks.append({"type": "hr"})
     for u, w in images:
+        # width 字段在 build_docx 里按「像素」处理（会 /96 转英寸，
+        # 再限制到 max_width 英寸），所以这里必须传原始像素宽度。
+        # 之前误传 6.0 导致 6/96=0.0625 英寸≈0.16cm，图片缩成看不见的小点。
         blocks.append({
             "type": "image", "url": u, "align": "center",
-            "width": 6.0 if w >= 1000 else None,
+            "width": w if w >= 1000 else None,
         })
 
     return {
