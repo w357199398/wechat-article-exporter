@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公众号文章导出</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;width:320px;padding:18px;font-family:"Microsoft YaHei","Segoe UI",sans-serif;
+       color:#1f2329;background:#fff}
+  h1{font-size:16px;margin:0 0 4px}
+  .sub{font-size:12px;color:#6b7280;margin:0 0 14px;line-height:1.5}
+  button{display:block;width:100%;padding:11px;border:0;border-radius:8px;font-size:14px;
+         font-weight:600;cursor:pointer;margin-bottom:10px}
+  .primary{background:#2563eb;color:#fff}
+  .primary:hover{background:#1d4ed8}
+  .second{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+  .second:hover{background:#dbeafe}
+  button:disabled{opacity:.6;cursor:wait}
+  #status{font-size:12px;color:#6b7280;margin-top:4px;line-height:1.5;min-height:18px;word-break:break-all}
+  #status.ok{color:#059669}
+  #status.err{color:#dc2626}
+  .tip{font-size:11px;color:#9ca3af;border-top:1px dashed #e5e7eb;padding-top:10px;margin-top:14px;line-height:1.5}
+</style>
+</head>
+<body>
+  <h1>公众号文章导出</h1>
+  <p class="sub">在当前公众号文章页一键保存，图片直接嵌入 Word，无需本地服务。</p>
+  <button id="btnDocx" class="primary">导出 Word（含图片）</button>
+  <button id="btnTxt" class="second">导出 TXT（纯文字）</button>
+  <div id="status"></div>
+  <div class="tip">文件保存到浏览器默认下载目录。若打开的不是公众号文章页，请先进入文章页面。</div>
+  <script src="popup.js"></script>
+</body>
+</html>

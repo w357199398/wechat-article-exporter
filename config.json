@@ -1,0 +1,5 @@
+{
+  "output_dir": "C:\\Users\\admin\\Desktop",
+  "txt_output_dir": "",
+  "说明": "output_dir = Word 保存目录；txt_output_dir = TXT 保存目录。改成任意文件夹路径即可，例如 D:\\我的文章。留空则默认使用桌面（TXT 留空则与 Word 相同）。"
+}

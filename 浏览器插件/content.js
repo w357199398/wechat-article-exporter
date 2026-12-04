@@ -1,0 +1,266 @@
+/* 公众号文章页内容提取：把 #js_content 解析成块结构，发给后台生成文件 */
+(function () {
+  'use strict';
+
+  var BLOCK_TAGS = new Set([
+    'p', 'div', 'section', 'blockquote', 'article', 'main', 'figure',
+    'figcaption', 'address', 'dl', 'dt', 'dd', 'pre', 'header', 'footer'
+  ]);
+  var SKIP_TAGS = new Set([
+    'script', 'style', 'noscript', 'svg', 'canvas', 'input', 'button', 'form'
+  ]);
+  var BASE_CTX = {
+    bold: false, italic: false, underline: false, color: null,
+    size: null, align: null, link: null, heading: 0
+  };
+
+  function parseColor(value) {
+    if (!value) return null;
+    var m = value.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+    m = value.match(/^#([0-9a-f]{6})$/i);
+    if (m) {
+      var h = m[1];
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16)
+      ];
+    }
+    return null;
+  }
+
+  function parseStyle(style) {
+    var out = {};
+    if (!style) return out;
+    style.split(';').forEach(function (item) {
+      var i = item.indexOf(':');
+      if (i < 0) return;
+      var key = item.slice(0, i).trim().toLowerCase();
+      var value = item.slice(i + 1).trim();
+      if (key === 'font-size') {
+        var m = value.match(/([\d.]+)\s*px/);
+        if (m) out.size = Math.max(7, Math.min(24, parseFloat(m[1]) * 0.75));
+      } else if (key === 'color') {
+        var c = parseColor(value);
+        if (c) out.color = c;
+      } else if (key === 'font-weight') {
+        if (value === 'bold' || value === 'bolder' ||
+            (/^\d+$/.test(value) && Number(value) >= 600)) out.bold = true;
+      } else if (key === 'font-style') {
+        if (value === 'italic' || value === 'oblique') out.italic = true;
+      } else if (key === 'text-decoration' || key === 'text-decoration-line') {
+        if (value.indexOf('underline') >= 0) out.underline = true;
+      } else if (key === 'text-align' && /^(left|center|right|justify)$/.test(value)) {
+        out.align = value;
+      }
+    });
+    return out;
+  }
+
+  function isHidden(el) {
+    var style = (el.getAttribute('style') || '').replace(/\s/g, '').toLowerCase();
+    if (style.indexOf('display:none') >= 0) return true;
+    if (el.hidden) return true;
+    return false;
+  }
+
+  function absUrl(url) {
+    if (!url) return '';
+    if (url.indexOf('data:') === 0) return url;
+    if (url.indexOf('//') === 0) return 'https:' + url;
+    try { return new URL(url, location.href).href; } catch (e) { return url; }
+  }
+
+  function imgUrl(el) {
+    return absUrl(el.getAttribute('data-src') || el.getAttribute('src') ||
+                  el.getAttribute('data-original') || '');
+  }
+
+  function imgWidth(el) {
+    var raw = el.getAttribute('data-w') || el.getAttribute('width') || '';
+    var n = parseFloat(String(raw).replace('px', ''));
+    return isNaN(n) ? null : n;
+  }
+
+  function metaTitle() {
+    var el = document.querySelector('meta[property="og:title"]');
+    return el ? (el.getAttribute('content') || '').trim() : '';
+  }
+
+  function detectTitle() {
+    var el = document.querySelector('#activity-name');
+    if (el && el.textContent.trim()) return el.textContent.trim();
+    if (metaTitle()) return metaTitle();
+    var scripts = document.scripts;
+    for (var i = 0; i < scripts.length; i++) {
+      var t = scripts[i].textContent || '';
+      var m = t.match(/var\s+msg_title\s*=\s*["']([^"']+)["']/);
+      if (m) return m[1];
+    }
+    return (document.title || '').trim() || '未命名文章';
+  }
+
+  function extract() {
+    var root = document.querySelector('#js_content');
+    if (!root) return null;
+
+    var blocks = [];
+    var runs = [];
+    var paraMeta = {};
+
+    function flush() {
+      if (!runs.length) return;
+      var merged = [];
+      runs.forEach(function (run) {
+        var last = merged[merged.length - 1];
+        if (run.text !== undefined && last && last.text !== undefined &&
+            ['bold', 'italic', 'underline', 'color', 'size', 'link'].every(function (k) {
+              return run[k] === last[k];
+            })) {
+          last.text += run.text;
+        } else {
+          merged.push(Object.assign({}, run));
+        }
+      });
+      blocks.push({
+        type: 'para', runs: merged,
+        align: paraMeta.align || null, heading: paraMeta.heading || 0
+      });
+      runs = [];
+      paraMeta = {};
+    }
+
+    function addText(text, ctx) {
+      if (!text) return;
+      if (!runs.length) paraMeta = { align: ctx.align, heading: ctx.heading || 0 };
+      text.split('\n').forEach(function (part, i) {
+        if (i) runs.push({ break: true });
+        if (part) runs.push({
+          text: part, bold: !!ctx.bold, italic: !!ctx.italic,
+          underline: !!ctx.underline, color: ctx.color,
+          size: ctx.size, link: ctx.link
+        });
+      });
+    }
+
+    function inherit(ctx, tag) {
+      var next = Object.assign({}, ctx);
+      Object.assign(next, parseStyle(tag.getAttribute('style') || ''));
+      var name = tag.tagName.toLowerCase();
+      if (name === 'b' || name === 'strong') next.bold = true;
+      if (name === 'i' || name === 'em' || name === 'cite') next.italic = true;
+      if (name === 'u') next.underline = true;
+      if (name === 'a' && tag.getAttribute('href')) {
+        next.link = absUrl(tag.getAttribute('href'));
+      }
+      return next;
+    }
+
+    function walk(node, ctx) {
+      for (var n = node.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3) {
+          addText(String(n.nodeValue).replace(/\u00a0/g, ' '), ctx);
+          continue;
+        }
+        if (n.nodeType !== 1) continue;
+        var name = n.tagName.toLowerCase();
+        if (SKIP_TAGS.has(name) || isHidden(n)) continue;
+        var childCtx = inherit(ctx, n);
+
+        if (name === 'img') {
+          var url = imgUrl(n);
+          if (url) {
+            flush();
+            blocks.push({
+              type: 'image', url: url,
+              align: childCtx.align || 'center', width: imgWidth(n),
+              height: parseFloat(n.getAttribute('data-h') || n.getAttribute('height') || '0') || null
+            });
+          }
+          continue;
+        }
+        if (name === 'br') { addText('\n', childCtx); continue; }
+        if (name === 'hr') { flush(); blocks.push({ type: 'hr' }); continue; }
+        if (name === 'table') {
+          flush();
+          var rows = [];
+          for (var ri = 0; ri < n.rows.length; ri++) {
+            var cells = [];
+            for (var ci = 0; ci < n.rows[ri].cells.length; ci++) {
+              cells.push(n.rows[ri].cells[ci].textContent.replace(/\s+/g, ' ').trim());
+            }
+            if (cells.length) rows.push(cells);
+          }
+          if (rows.length) blocks.push({ type: 'table', rows: rows });
+          continue;
+        }
+        if (name === 'iframe' || name === 'video' || name === 'audio') {
+          flush();
+          var src = n.getAttribute('src') || '';
+          if (src) blocks.push({
+            type: 'para', runs: [{ text: '[媒体内容] ' + src }],
+            align: null, heading: 0
+          });
+          continue;
+        }
+        if (name === 'ul' || name === 'ol') {
+          flush();
+          var ordered = name === 'ol';
+          var items = n.children;
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].tagName.toLowerCase() !== 'li') continue;
+            flush();
+            addText(ordered ? (i + 1) + '. ' : '\u2022 ', childCtx);
+            walk(items[i], childCtx);
+            flush();
+          }
+          continue;
+        }
+        if (/^h[1-6]$/.test(name)) {
+          flush();
+          childCtx.heading = parseInt(name.charAt(1), 10);
+          walk(n, childCtx);
+          flush();
+          continue;
+        }
+        if (BLOCK_TAGS.has(name)) {
+          flush();
+          walk(n, childCtx);
+          flush();
+          continue;
+        }
+        walk(n, childCtx);
+      }
+    }
+
+    walk(root, Object.assign({}, BASE_CTX));
+    flush();
+
+    var authorEl = document.querySelector('#js_name') || document.querySelector('#js_author_name');
+    var timeEl = document.querySelector('#publish_time');
+    return {
+      title: detectTitle(),
+      author: authorEl ? authorEl.textContent.trim() : '',
+      publishTime: timeEl ? timeEl.textContent.trim() : '',
+      url: location.href,
+      blocks: blocks,
+      imageCount: blocks.filter(function (b) { return b.type === 'image'; }).length,
+      charCount: blocks.reduce(function (sum, b) {
+        if (b.type !== 'para') return sum;
+        return sum + b.runs.reduce(function (s, r) { return s + (r.text ? r.text.length : 0); }, 0);
+      }, 0)
+    };
+  }
+
+  chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+    if (!msg || msg.action !== 'extract') return;
+    try {
+      var data = extract();
+      if (!data) sendResponse({ ok: false, error: '未找到正文，请确认是公众号文章页面' });
+      else sendResponse({ ok: true, data: data });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e && e.message ? e.message : e) });
+    }
+  });
+})();

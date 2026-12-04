@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 日志与运行产物
+*.log
+hotkey_helper.log
+
+# 本地导出与测试产物
+输出/
+*.docx
+*.txt
+!requirements.txt
+!浏览器插件/安装说明.txt
+
+# IDE / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# WorkBuddy 项目数据
+.workbuddy/
