@@ -26,6 +26,12 @@ ROOT = BASE.parent
 LOG_FILE = BASE / "hotkey_helper.log"
 sys.path.insert(0, str(BASE))
 
+# pythonw.exe 下 stdout/stderr 可能为 None，重定向到日志文件避免 print 抛错
+if sys.stdout is None:
+    sys.stdout = open(LOG_FILE, "a", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(LOG_FILE, "a", encoding="utf-8")
+
 from exporter import export_article, export_txt  # noqa: E402
 from paths import CONFIG_FILE, OUTPUT_DIR, TXT_OUTPUT_DIR  # noqa: E402
 

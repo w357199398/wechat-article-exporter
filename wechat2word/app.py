@@ -1,14 +1,25 @@
 # -*- coding: utf-8 -*-
-"""本地网页服务：粘贴公众号文章链接，一键导出 Word（含图）或 TXT。"""
+"""本地网页服务：粘贴公众号文章链接，一键导出 Word（含图）或 TXT。
+
+后台托盘运行：HTTP 服务在子线程，主线程显示托盘图标，可随时打开网页 / 退出。
+用 pythonw.exe 启动时没有控制台窗口。
+"""
 
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import threading
 import traceback
 import urllib.parse
+import webbrowser
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+import pystray
 
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parent
@@ -18,13 +29,29 @@ from exporter import ExportError, export_article, export_txt  # noqa: E402
 from paths import OUTPUT_DIR, TXT_OUTPUT_DIR  # noqa: E402
 
 PORT = 8765
+LOG_FILE = BASE / "app.log"
+
+# pythonw.exe 下 stdout/stderr 可能为 None，重定向到日志文件避免 print 抛错
+if sys.stdout is None:
+    sys.stdout = open(LOG_FILE, "a", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(LOG_FILE, "a", encoding="utf-8")
+
+
+def log(message: str):
+    line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {message}"
+    try:
+        with LOG_FILE.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Wechat2Word/1.0"
 
     def log_message(self, fmt, *args):
-        print("[%s] %s" % (self.log_date_time_string(), fmt % args))
+        log("[HTTP] " + (fmt % args))
 
     def _send(self, status: int, body: bytes, content_type: str, extra: dict | None = None):
         self.send_response(status)
@@ -141,15 +168,54 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": "导出过程出错，请查看控制台日志"})
 
 
+def make_icon() -> Image.Image:
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((1, 1, 63, 63), radius=12, fill=(37, 99, 235, 255))
+    try:
+        font = ImageFont.truetype("arialbd.ttf", 40)
+    except OSError:
+        font = ImageFont.load_default()
+    d.text((32, 30), "W", font=font, fill="white", anchor="mm")
+    return img
+
+
+def open_browser(_icon=None, _item=None):
+    webbrowser.open(f"http://127.0.0.1:{PORT}/")
+
+
+def open_output_dir(_icon=None, _item=None):
+    try:
+        subprocess.Popen(["explorer", str(OUTPUT_DIR)])
+    except Exception:
+        pass
+
+
 def main():
-    print("=" * 56)
-    print("  公众号文章导出 Word（含图片）/ TXT")
-    print(f"  打开浏览器访问：http://127.0.0.1:{PORT}/")
-    print(f"  Word 输出目录：{OUTPUT_DIR}")
-    print(f"  TXT 输出目录：{TXT_OUTPUT_DIR}")
-    print("  按 Ctrl+C 停止服务")
-    print("=" * 56)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    log(f"网页服务启动：http://127.0.0.1:{PORT}/  Word目录={OUTPUT_DIR}  TXT目录={TXT_OUTPUT_DIR}")
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as exc:
+        log(f"端口 {PORT} 启动失败（可能已有一个实例在运行）：{exc}")
+        return
+
+    # HTTP 服务放到后台线程，主线程交给托盘图标
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def on_exit(icon, item):
+        log("网页服务退出")
+        server.shutdown()
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("打开工具网页", open_browser, default=True),
+        pystray.MenuItem("打开输出目录", open_output_dir),
+        pystray.MenuItem("查看日志", lambda i, item: subprocess.Popen(["notepad", str(LOG_FILE)])),
+        pystray.MenuItem("退出", on_exit),
+    )
+    icon = pystray.Icon("wx2word_web", make_icon(), "公众号导出工具（网页版）", menu)
+    threading.Timer(0.6, open_browser).start()  # 启动后自动打开浏览器
+    icon.run()
 
 
 if __name__ == "__main__":
