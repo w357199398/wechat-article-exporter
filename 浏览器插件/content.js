@@ -101,21 +101,65 @@
     return (document.title || '').trim() || '未命名文章';
   }
 
-  // 微信「图片消息」(appmsg_type=9)：正文在 cgiDataNew，图片在 picture_page_info_list，
-  // 不在 #js_content 里。这类页面优先走此分支，保证 12 张图全部导出。
-  function extractPictureMessage() {
-    if (typeof cgiDataNew === 'undefined' || !cgiDataNew) return null;
-    var list = cgiDataNew.picture_page_info_list;
-    if (!list || !list.length) return null;
-    var images = [];
-    list.forEach(function (item) {
-      if (item && item.cdn_url && images.indexOf(item.cdn_url) < 0) images.push(item.cdn_url);
-    });
-    if (!images.length) return null;
+  // 微信「图片消息」(appmsg_type=9)：正文在 cgiDataNew.desc，图片在
+  // cgiDataNew.picture_page_info_list[].cdn_url，不在 #js_content 里。
+  // 关键点：content script 运行在隔离世界，访问不到页面的 cgiDataNew 变量；
+  // 注入 inline script 又会被微信页面的 CSP 拦截。但 DOM 里 <script> 标签的
+  // 文本内容是可读且共享的，所以直接从中用正则提取（与 Python 端同样原理）。
+  function jsUnescape(s) {
+    return String(s || '')
+      .replace(/\\x26/g, '&').replace(/\\x3a/g, ':').replace(/\\x2f/g, '/')
+      .replace(/\\u003c/g, '<').replace(/\\u003e/g, '>')
+      .replace(/\\'/g, "'").replace(/\\"/g, '"')
+      .replace(/\\n/g, '\n').replace(/\\r/g, '').replace(/\\t/g, ' ')
+      .replace(/\\\\/g, '\\');
+  }
 
-    var desc = cgiDataNew.desc || '';
+  function readPagePictureMessage() {
+    try {
+      // 汇总所有含 picture_page_info_list 的 script 文本
+      var all = '';
+      var scripts = document.scripts;
+      for (var i = 0; i < scripts.length; i++) {
+        var t = scripts[i].textContent || '';
+        if (t.indexOf('picture_page_info_list') >= 0) all += t + '\n';
+      }
+      if (!all) return null;
+
+      // 正文图：cdn_url 后紧跟 width 的才是正文图（水印图后面是 is_uploader）
+      var re = /cdn_url:\s*['"](https?:\/\/mmbiz\.qpic\.cn\/[^'"]+)['"]\s*,\s*width:\s*'(\d+)'/g;
+      var images = [], m, seen = {};
+      while ((m = re.exec(all)) !== null) {
+        var u = jsUnescape(m[1]).replace(/&amp;/g, '&');
+        if (!seen[u]) { seen[u] = 1; images.push(u); }
+      }
+      if (!images.length) return null;
+
+      // 正文：取最长的 desc（排除报错等噪音）
+      var desc = '';
+      var dm;
+      var dre = /desc:\s*'((?:[^'\\]|\\.)*)'/g;
+      while ((dm = dre.exec(all)) !== null) {
+        var real = jsUnescape(dm[1]).trim();
+        if (real.length > desc.length) desc = real;
+      }
+      // 标题：取 title 字段
+      var title = '';
+      var tm = all.match(/(?:^|,)\s*title:\s*'((?:[^'\\]|\\.)*)'/);
+      if (tm) title = jsUnescape(tm[1]).trim();
+
+      return { title: title, desc: desc, author: '', images: images };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function extractPictureMessage() {
+    var p = readPagePictureMessage();
+    if (!p) return null;
+
     var blocks = [];
-    desc.split('\n').forEach(function (line) {
+    (p.desc || '').split('\n').forEach(function (line) {
       var text = line.replace(/\s+$/, '');
       if (text) blocks.push({
         type: 'para',
@@ -127,17 +171,17 @@
       });
     });
     blocks.push({ type: 'hr' });
-    images.forEach(function (url) {
+    p.images.forEach(function (url) {
       blocks.push({ type: 'image', url: url, align: 'center', width: null, height: null });
     });
     return {
-      title: cgiDataNew.title || (metaTitle() || '未命名图片消息'),
-      author: cgiDataNew.nick_name || '',
+      title: p.title || (metaTitle() || '未命名图片消息'),
+      author: p.author || '',
       publishTime: '',
       url: location.href,
       blocks: blocks,
-      imageCount: images.length,
-      charCount: desc.replace(/\n/g, '').length
+      imageCount: p.images.length,
+      charCount: (p.desc || '').replace(/\n/g, '').length
     };
   }
 
