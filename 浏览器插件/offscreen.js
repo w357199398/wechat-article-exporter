@@ -3,15 +3,10 @@
    彻底避开 chrome.runtime.sendMessage 的 "Message length exceeded" 限制。 */
 'use strict';
 
-async function saveBlob(blob, filename) {
-  var url = URL.createObjectURL(blob);
-  try {
-    await chrome.downloads.download({
-      url: url, filename: filename, saveAs: false, conflictAction: 'uniquify'
-    });
-  } finally {
-    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 60000);
-  }
+// 隐藏页只负责生成文件并给出 blob URL；下载由后台发起（部分浏览器的
+// offscreen 上下文里没有 chrome.downloads，直接在这里调用会报 undefined）。
+function makeBlobUrl(blob) {
+  return URL.createObjectURL(blob);
 }
 
 async function handleExport(format, article) {
@@ -19,8 +14,10 @@ async function handleExport(format, article) {
   if (format === 'txt') {
     var txt = buildTxt(article);
     var name = safeName(article.title, 'txt');
-    await saveBlob(new Blob([txt], { type: 'text/plain;charset=utf-8' }), name);
-    return { ok: true, filename: name, charCount: article.charCount, images: 0 };
+    return {
+      ok: true, filename: name, charCount: article.charCount, images: 0,
+      blobUrl: makeBlobUrl(new Blob([txt], { type: 'text/plain;charset=utf-8' }))
+    };
   }
   var imageBlocks = article.blocks.filter(function (b) { return b.type === 'image'; });
   var images = await Promise.all(imageBlocks.map(function (b) {
@@ -29,12 +26,12 @@ async function handleExport(format, article) {
   var okImages = images.filter(Boolean).length;
   var bytes = buildDocxBytes(article, images);
   var docName = safeName(article.title, 'docx');
-  await saveBlob(new Blob([bytes], {
-    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  }), docName);
   return {
     ok: true, filename: docName, charCount: article.charCount,
-    images: okImages, totalImages: imageBlocks.length
+    images: okImages, totalImages: imageBlocks.length,
+    blobUrl: makeBlobUrl(new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    }))
   };
 }
 

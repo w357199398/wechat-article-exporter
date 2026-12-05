@@ -49,7 +49,7 @@ manifest-mv2.json    备用配置（旧内核 360 极速）
 content.js           文章页正文提取
 export-core.js       图片抓取 + docx/txt 生成（background 与隐藏页共用）
 background.js        MV3 转发文章数据；MV2 直接生成并下载
-offscreen.html/.js   MV3 专用隐藏页（直接生成文件并下载，避免大消息超限）
+offscreen.html/.js   MV3 专用隐藏页（生成文件并给出 blob URL，避免大消息超限）
 popup.html / .js     工具栏弹窗界面
 icons/               扩展图标
 

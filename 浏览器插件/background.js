@@ -63,14 +63,25 @@ async function ensureOffscreen() {
 
 async function handleExport(format, article) {
   if (!article) throw new Error('没有拿到文章内容');
-  // MV3 服务进程没有 URL.createObjectURL；关键：大 docx 的字节绝不穿过扩展消息，
-  // 只把文章文本和图片 URL 交给隐藏页，由隐藏页抓图、生成并下载。
+  // MV3 服务进程没有 URL.createObjectURL；关键：大 docx 的字节绝不穿过扩展消息。
+  // 隐藏页抓图、生成文件并返回一个很短的 blob URL，下载由这里（后台）发起。
   if (typeof chrome !== 'undefined' && chrome.offscreen && chrome.offscreen.createDocument) {
     await ensureOffscreen();
     var result = await chrome.runtime.sendMessage({
       action: 'export-in-offscreen', format: format, data: article
     });
     if (!result || !result.ok) throw new Error((result && result.error) || '生成文件失败');
+    var blobUrl = result.blobUrl;
+    delete result.blobUrl;
+    if (!blobUrl || !chrome.downloads || !chrome.downloads.download) {
+      throw new Error('当前浏览器不支持后台下载，请更新浏览器后重试');
+    }
+    await chrome.downloads.download({
+      url: blobUrl, filename: result.filename, saveAs: false, conflictAction: 'uniquify'
+    });
+    setTimeout(function () {
+      try { chrome.runtime.sendMessage({ action: 'revoke-blob-url', url: blobUrl }); } catch (e) {}
+    }, 60000);
     return result;
   }
   return handleExportLocal(format, article);
