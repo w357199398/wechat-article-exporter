@@ -16,6 +16,11 @@ hotkey_helper.log
 !requirements.txt
 !浏览器插件/安装说明.txt
 
+# Node 测试依赖
+node_modules/
+package.json
+package-lock.json
+
 # IDE / 系统
 .vscode/
 .idea/

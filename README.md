@@ -5,7 +5,7 @@
 ## 功能特点
 
 - **图文完整导出**：自动识别正文、标题、作者、发布时间，图片直接嵌入 Word，不再出现"复制文字图片丢失"的问题。
-- **支持图片消息**：除普通图文外，也支持微信公众号的「图片消息」(`appmsg_type=9`，即以一组图片为主、文字为说明的推文)，正文与全部图片都能导出。
+- **文章类型自动识别**：自动区分普通图文、图片消息（`appmsg_type=9`）和混合型文章，选用对应解析分支，正文和图片都不丢失（详见「实现说明 → 文章类型处理」）。
 - **两种格式**：Word（含图片）、TXT（纯文字，保留图片地址）。
 - **按标题命名**：文件名取自文章标题，重复导出自动追加时间后缀，不覆盖旧文件。
 - **保存位置可配置**：默认直接放桌面，可在 `config.json` 中改成任意目录。
@@ -126,7 +126,27 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 - 超链接通过 OOXML relationship 写入 Word；图片按 `data-w` 限制最大显示宽度。
 - 浏览器插件在后台直接抓取图片并在本地构造 docx 的 ZIP/OOXML 结构；MV3 服务进程没有 `URL.createObjectURL`，因此通过 `offscreen` 隐藏页创建 blob URL 完成下载。
 - TXT 中图片以 `[图片] 原图地址` 形式保留，表格用 ` | ` 分隔。
-- 图片消息（`appmsg_type=9`）没有 `#js_content`，正文文字在 `cgiDataNew.desc`，图片在 `cgiDataNew.picture_page_info_list[].cdn_url`；两种导出方式都会检测这种结构并自动切换解析分支（浏览器端直接读全局变量，Python 端从页面 JS 数据提取）。
+- 图片消息（`appmsg_type=9`）没有 `#js_content`，正文文字在 `cgiDataNew.desc`，图片在 `cgiDataNew.picture_page_info_list[].cdn_url`；两种导出方式都会检测这种结构并自动切换解析分支（浏览器端从页面 JS 文本正则提取，Python 端从原始 HTML 提取）。
+
+### 文章类型处理
+
+公众号文章并不都是同一种结构，工具会自动识别以下三类并选用对应的解析分支，确保正文和图片都不丢失：
+
+| 类型 | 特征 | 正文来源 | 图片来源 |
+|------|------|---------|---------|
+| 普通图文 | 有 `#js_content`，`appmsg_type` 非 9 | `#js_content` | `#js_content` 内 `img[data-src]` |
+| 图片消息 | 无 `#js_content`（或 `#js_content` 内无正文图），`appmsg_type=9`，`desc` 有内容 | `cgiDataNew.desc` | `cgiDataNew.picture_page_info_list[].cdn_url` |
+| 混合型 | 带 `appmsg_type=9` / `picture_page_info_list`，但 `desc` 为空、`#js_content` 内有完整正文和图片 | `#js_content` | `#js_content` 内 `img[data-src]` |
+
+类型判断规则（网页工具、托盘助手、浏览器插件三者一致）：
+1. 有 `#js_content` 且其中含图片 → 按普通图文解析（混合型走这里，避免正文丢失）。
+2. 否则尝试图片消息分支，且要求 `desc` 正文有效（≥20 字）。
+3. 都不满足时按 `#js_content` 的纯文字内容解析；仍为空则报错。
+
+补充要点：
+- 图片消息的正文图中，`cdn_url` 后紧跟 `width` 的才是正文图，后跟 `is_uploader` 的是水印图，会被排除。
+- 浏览器插件的 content script 运行在隔离世界，访问不到页面全局变量 `cgiDataNew`，注入 inline script 又会被微信页面 CSP 拦截；因此改为从 DOM 中 `<script>` 标签的文本里正则提取，兼容隔离世界与所有浏览器（Chrome / Edge / 360 极速）。
+- 图片显示宽度按原始像素换算并限制最大宽度，避免早期「图片缩成 0.16cm 看不见」的问题。
 
 ## 常见问题
 

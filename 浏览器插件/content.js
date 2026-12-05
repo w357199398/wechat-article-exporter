@@ -143,6 +143,11 @@
         var real = jsUnescape(dm[1]).trim();
         if (real.length > desc.length) desc = real;
       }
+      // 关键：纯图片消息的正文在 desc 里。有些文章虽带 appmsg_type=9 和
+      // picture_page_info_list，但 desc 为空、正文其实在 #js_content 里，
+      // 这类必须回退到标准解析，否则正文会全部丢失。
+      if (desc.length < 20) return null;
+
       // 标题：取 title 字段
       var title = '';
       var tm = all.match(/(?:^|,)\s*title:\s*'((?:[^'\\]|\\.)*)'/);
@@ -186,11 +191,19 @@
   }
 
   function extract() {
-    // 图片消息优先（有 picture_page_info_list 就是这类）
-    var pic = extractPictureMessage();
-    if (pic) return pic;
-
     var root = document.querySelector('#js_content');
+
+    // 类型判断：
+    // - 部分图文文章虽带 appmsg_type=9 / picture_page_info_list，但正文其实
+    //   在 #js_content 里（desc 为空）。这类 #js_content 内嵌图片，必须走标准解析。
+    // - 纯图片消息则相反：#js_content 无正文图，正文和图片都在 cgiDataNew 里。
+    // 所以：#js_content 里已有图片 → 优先标准解析；否则才尝试图片消息分支。
+    var rootHasImage = !!(root && root.querySelector('img'));
+    if (!rootHasImage) {
+      var pic = extractPictureMessage();
+      if (pic) return pic;
+    }
+
     if (!root) return null;
 
     var blocks = [];
