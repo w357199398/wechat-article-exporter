@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
   "name": "公众号文章导出 Word / TXT（兼容旧内核）",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "在公众号文章页一键把正文和图片导出为 Word，或导出纯文字 TXT。兼容 360 极速浏览器等较旧 Chromium 内核。",
   "permissions": ["downloads", "tabs", "activeTab", "*://*/*"],
   "background": {
-    "scripts": ["background.js"],
+    "scripts": ["export-core.js", "background.js"],
     "persistent": false
   },
   "content_scripts": [

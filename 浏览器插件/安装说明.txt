@@ -47,8 +47,9 @@
 manifest.json        扩展配置（MV3，Chrome / Edge / 新版 360）
 manifest-mv2.json    备用配置（旧内核 360 极速）
 content.js           文章页正文提取
-background.js        图片抓取 + docx/txt 生成 + 下载
-offscreen.html/.js   MV3 专用隐藏页（服务进程没有 URL.createObjectURL）
+export-core.js       图片抓取 + docx/txt 生成（background 与隐藏页共用）
+background.js        MV3 转发文章数据；MV2 直接生成并下载
+offscreen.html/.js   MV3 专用隐藏页（直接生成文件并下载，避免大消息超限）
 popup.html / .js     工具栏弹窗界面
 icons/               扩展图标
 

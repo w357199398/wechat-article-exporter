@@ -111,8 +111,9 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 │   ├── manifest.json         MV3 配置（Chrome / Edge / 新版 360）
 │   ├── manifest-mv2.json     MV2 备用配置（旧内核 360）
 │   ├── content.js            文章页正文提取
-│   ├── background.js         图片抓取、docx/txt 生成、下载
-│   ├── offscreen.html/.js    MV3 隐藏页（提供 URL.createObjectURL）
+│   ├── export-core.js        图片抓取 + docx/txt 生成（后台与隐藏页共用）
+│   ├── background.js         MV3 转发文章数据；MV2 直接生成并下载
+│   ├── offscreen.html/.js    MV3 隐藏页（生成文件并下载，提供 URL.createObjectURL）
 │   ├── popup.html/.js        扩展弹窗界面
 │   ├── icons/                扩展图标
 │   └── 安装说明.txt           插件安装说明
@@ -124,7 +125,7 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 - 正文取自 `#js_content`，图片取 `data-src` 原图地址；非 PNG/JPEG 格式通过 Pillow 转为 PNG 后嵌入。
 - 发布时间优先取页面 JS 变量 `var ct`，标题依次尝试 `#activity-name`、`og:title`、JS 变量、`<title>`、微信分享文本中的 `【标题】`。
 - 超链接通过 OOXML relationship 写入 Word；图片按 `data-w` 限制最大显示宽度。
-- 浏览器插件在后台直接抓取图片并在本地构造 docx 的 ZIP/OOXML 结构；MV3 服务进程没有 `URL.createObjectURL`，因此通过 `offscreen` 隐藏页创建 blob URL 完成下载。
+- 浏览器插件在本地抓取图片并构造 docx 的 ZIP/OOXML 结构；MV3 服务进程没有 `URL.createObjectURL`，因此通过 `offscreen` 隐藏页生成文件并下载。仅把文章文本和图片 URL 传给隐藏页（几 KB），大 docx 字节不经过扩展消息，避免图片多的文章触发 `Message length exceeded maximum allowed length`。
 - TXT 中图片以 `[图片] 原图地址` 形式保留，表格用 ` | ` 分隔。
 - 图片消息（`appmsg_type=9`）没有 `#js_content`，正文文字在 `cgiDataNew.desc`，图片在 `cgiDataNew.picture_page_info_list[].cdn_url`；两种导出方式都会检测这种结构并自动切换解析分支（浏览器端从页面 JS 文本正则提取，Python 端从原始 HTML 提取）。
 
@@ -155,6 +156,9 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 
 **插件导出后文件是 0 字节？**
 旧版本消息传递丢失字节数组，已修复；请重新加载扩展。
+
+**插件提示 `Message length exceeded maximum allowed length`？**
+这是旧版把整个 docx 字节数组通过扩展消息传给隐藏页导致的，图片多的文章（如纯图片消息）容易触发。v1.0.3 起改为隐藏页直接抓图并生成文件，请重新加载扩展。
 
 **托盘热键没反应？**
 退出旧助手后重新启动；查看托盘右键「查看日志」，日志会记录热键注册、剪贴板识别、成功与失败原因。
