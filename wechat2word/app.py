@@ -140,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
                     out_dir = TXT_OUTPUT_DIR
                 result = export_txt(
                     url, out_dir,
-                    include_image_urls=bool(payload.get("include_image_urls", True)),
+                    include_image_urls=bool(payload.get("include_image_urls", False)),
                 )
                 result["download_url"] = (
                     "/download?dir=" + urllib.parse.quote(str(out_dir))

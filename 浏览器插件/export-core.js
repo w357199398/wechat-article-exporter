@@ -351,7 +351,7 @@ function buildTxt(article) {
         if (piece.trim()) lines.push(piece.trim());
       });
     } else if (block.type === 'image') {
-      lines.push('[图片] ' + block.url);
+      // TXT 只导出正文文字，不保留图片地址
     } else if (block.type === 'hr') {
       lines.push('————————');
     } else if (block.type === 'table') {

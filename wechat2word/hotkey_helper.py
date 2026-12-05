@@ -213,11 +213,11 @@ def run_export(icon, fmt: str = "docx"):
         hint = title_hint_from_clipboard(text, url)
         if fmt == "txt":
             result = export_txt(url, TXT_OUTPUT_DIR, title_hint=hint)
-            log(f"TXT 导出成功：{result['filename']} 图片地址 {result['image_refs']}/{result['image_count']}")
+            log(f"TXT 导出成功：{result['filename']} 正文 {result['char_count']} 字")
             notify(icon, "TXT 导出完成", f"正文 {result['char_count']} 字，文件已保存")
             show_path_dialog(
                 result["full_path"],
-                f"正文 {result['char_count']} 字，图片地址 {result['image_refs']}/{result['image_count']} 条",
+                f"正文 {result['char_count']} 字，不含图片地址",
             )
         else:
             result = export_article(url, OUTPUT_DIR, title_hint=hint)

@@ -6,7 +6,7 @@
 
 - **图文完整导出**：自动识别正文、标题、作者、发布时间，图片直接嵌入 Word，不再出现"复制文字图片丢失"的问题。
 - **文章类型自动识别**：自动区分普通图文、图片消息（`appmsg_type=9`）和混合型文章，选用对应解析分支，正文和图片都不丢失（详见「实现说明 → 文章类型处理」）。
-- **两种格式**：Word（含图片）、TXT（纯文字，保留图片地址）。
+- **两种格式**：Word（含图片）、TXT（纯正文文字，不含图片地址）。
 - **按标题命名**：文件名取自文章标题，重复导出自动追加时间后缀，不覆盖旧文件。
 - **保存位置可配置**：默认直接放桌面，可在 `config.json` 中改成任意目录。
 - **三种使用方式**：浏览器插件最轻便；本地网页工具支持自定义路径；托盘助手支持全局快捷键，适合在微信电脑版里复制链接后直接导出。
@@ -126,7 +126,7 @@ python wechat2word/hotkey_helper.py # 启动托盘助手
 - 发布时间优先取页面 JS 变量 `var ct`，标题依次尝试 `#activity-name`、`og:title`、JS 变量、`<title>`、微信分享文本中的 `【标题】`。
 - 超链接通过 OOXML relationship 写入 Word；图片按 `data-w` 限制最大显示宽度。
 - 浏览器插件在本地抓取图片并构造 docx 的 ZIP/OOXML 结构；MV3 服务进程没有 `URL.createObjectURL`，因此通过 `offscreen` 隐藏页生成文件并下载。仅把文章文本和图片 URL 传给隐藏页（几 KB），大 docx 字节不经过扩展消息，避免图片多的文章触发 `Message length exceeded maximum allowed length`。
-- TXT 中图片以 `[图片] 原图地址` 形式保留，表格用 ` | ` 分隔。
+- TXT 只导出正文文字，不包含图片地址；表格用 ` | ` 分隔。
 - 图片消息（`appmsg_type=9`）没有 `#js_content`，正文文字在 `cgiDataNew.desc`，图片在 `cgiDataNew.picture_page_info_list[].cdn_url`；两种导出方式都会检测这种结构并自动切换解析分支（浏览器端从页面 JS 文本正则提取，Python 端从原始 HTML 提取）。
 
 ### 文章类型处理

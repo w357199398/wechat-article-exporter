@@ -55,7 +55,7 @@
 <body>
 <div class="wrap">
   <h1>公众号文章 → Word / TXT</h1>
-  <p class="sub">Word 保留正文和图片；TXT 只存文字（图片保留地址）。粘贴文章链接，点一下即可下载。</p>
+  <p class="sub">Word 保留正文和图片；TXT 只存纯文字，不包含图片地址。粘贴文章链接，点一下即可下载。</p>
 
   <div class="card">
     <label for="url">文章链接</label>
@@ -146,7 +146,7 @@
       document.getElementById('rMeta').textContent =
         [data.author, data.publish_time].filter(Boolean).join('  ·  ') || '—';
       document.getElementById('rStat').textContent = fmt === 'txt'
-        ? '正文 ' + data.char_count + ' 字，图片地址 ' + data.image_refs + '/' + data.image_count + ' 条'
+        ? '正文 ' + data.char_count + ' 字（不含图片地址）'
         : '正文 ' + data.char_count + ' 字，图片 ' + data.images_ok + '/' + data.image_count + ' 张已嵌入';
       document.getElementById('rPath').textContent = '保存位置：' + data.output_dir + '\\' + data.filename;
       var link = document.getElementById('rDownload');

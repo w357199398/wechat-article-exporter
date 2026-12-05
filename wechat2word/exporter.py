@@ -661,7 +661,7 @@ def safe_filename(title: str) -> str:
     return (name or "公众号文章")[:80]
 
 
-def build_txt(article: dict, output_path: Path, include_image_urls: bool = True) -> int:
+def build_txt(article: dict, output_path: Path, include_image_urls: bool = False) -> int:
     """把文章写成 UTF-8 纯文本，返回写入的图片地址数量。"""
     lines = [article["title"]]
     meta = [x for x in (article.get("author"), article.get("publish_time")) if x]
@@ -704,7 +704,7 @@ def export_txt(
     url: str,
     output_dir: Path,
     title_hint: str = "",
-    include_image_urls: bool = True,
+    include_image_urls: bool = False,
 ) -> dict:
     """抓取文章并导出为 TXT；output_dir 可以传任意可写目录。"""
     article = fetch_article(url, title_hint=title_hint)
